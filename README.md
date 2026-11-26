@@ -10,6 +10,7 @@
 - 动作样段 `segments`，字段为 `loom`（织架）、`pattern`（物料纹样）、`right_rate`（右脚频次）、`left_rate`（左脚频次）、`pause`（踏间停顿 s）、`checked`（已对拍）。模型约束位于 `backend/domain/segments_model.py`，规则位于 `segments_service.py`。
 - 判别纠混签注 `axes`，字段为 `segment`（待辨动作）、`suggestion`（判别纹样）、`confidence`（模型概率）、`holdout`（留出正确率）、`token`（计算号）。模型约束位于 `backend/domain/axes_model.py`，规则位于 `axes_service.py`。
 - 课堂示范册 `lesson_demos`，字段为 `axis`（判别依据）、`loom`（示范织架）、`lesson`（节次）、`state`（状态）。模型约束位于 `backend/domain/lesson_demos_model.py`，规则位于 `lesson_demos_service.py`。
+- 课堂工作台判别 `workbench_predictions`，字段为 `lesson`（节次）、`loom`（织架）、`segment`（待对拍样段）、`suggestion`（预测纹样）、`confidence`（把握）、`model_key`（本节模型指纹）、`token`（计算号）。领样凭据 `workbench_claims`，字段为 `lesson`、`loom`、`segment`、`technician`（领样技师）、`status`（held/submitted/expired）、`claimed_at`、`expires_at`、`submitted_at`。模型约束位于 `backend/domain/workbench_model.py`，规则位于 `workbench_service.py`。
 
 团队为模拟的4 人工艺课堂，维护多架手摇织机的工艺教学例片。
 
@@ -26,6 +27,17 @@
 5. 11:00 AXIS-02 签认斜纹。
 6. 13:45 缺少目标织架签约，保留 LESSON-01。
 7. 14:20 脚位图 A-219 双签后替换，保有可回退版本。
+
+### 课堂工作台规矩
+
+每台织架每节课只有 `WORKBENCH_CAPACITY`（默认 4）个对拍名额。
+
+1. 用同架已对拍样段训练**同一个** LDA 模型，本节所有待对拍样段都由该模型判纹样，预测把握即模型概率。
+2. 待领排序：先为每个还没占名额的预测纹样各挑把握最低的一段，余位再按把握从低到高补，只取名额内的段。
+3. 迟到的判别记录会刷新排序；已领（held）和已对拍（submitted）的样段始终占名额，不会被重新排队。
+4. 两位技师同时领同一段时，靠织架行锁串行化，同一段只交给一人；领样凭据按节次+织架+样段唯一。
+5. 领样 `CLAIM_TTL_SECONDS`（默认 600 秒）内未交对拍即超时腾位，凭据标为 expired 并保留痕迹。
+6. 交对拍只认**本人**仍有效的领样凭据，成功后样段转为已对拍，名额继续占用。
 
 ## 启动
 
@@ -55,8 +67,16 @@ Compose 运行 Nginx、Python FastAPI、独立 Redis 消费进程、SQL 数据�
 | 动作样段 | `/segments` /segments/record-segment，/segments/verify-segment | `frontend/src/pages/segments.js` |
 | 判别纠混签注 | `/axes` /axes/fit-axes，/axes/record-axis | `frontend/src/pages/axes.js` |
 | 课堂示范册 | `/lesson_demos` /lesson_demos/replace-demo，/lesson_demos/restore-demo | `frontend/src/pages/lesson_demos.js` |
+| 课堂工作台 | `/workbench` /workbench/predict，/workbench/record-predictions，/workbench/claim，/workbench/submit-check | `frontend/src/pages/workbench.js` |
 
-SQL 实体与约束在 `backend/domain` 下维护。前端使用原生 ES modules。核心算子为 LinearDiscriminantAnalysis。训练集上拟合 StandardScaler 与 LDA。按纹样分层留出 1/3，固定随机种子 24，返回二维坐标和模型分值。
+SQL 实体与约束在 `backend/domain` 下维护。前端使用原生 ES modules。核心算子为 LinearDiscriminantAnalysis。训练集上拟合 StandardScaler 与 LDA。按纹样分层留出 1/3，固定随机种子 24，返回二维坐标和模型分值。课堂工作台在同架已对拍样段上拟合一次模型后给全部待对拍样段判纹样（`learning.calculate_lesson`），同一节次复用同一模型指纹 `model_key`。
+
+无 Docker 环境可在仓库根目录用 SQLite + fakeredis 跑端到端测试（内存库、临时 uvicorn，不依赖外部服务）：
+
+```sh
+.venv/bin/python -I backend/tests/workbench_flow_test.py   # 工作台 49 项
+.venv/bin/python -I backend/tests/axes_flow_test.py        # 既有判别轴回归 6 项
+```
 
 动作数据为课堂模拟样段。当前版本采用结构化记录和判别坐标，课堂短片保留在线下。
 

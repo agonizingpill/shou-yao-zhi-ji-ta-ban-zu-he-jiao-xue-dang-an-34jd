@@ -65,6 +65,14 @@ label span { display:block; color:var(--soft); font-size:.875em }
 @media(max-width:720px) { .shell,.welcome { display:block } nav { flex-direction:row; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--line) } nav a { border-left:0; border-bottom:2px solid transparent; padding:.35rem .5rem } .top { gap:.45rem } }
 @media(prefers-reduced-motion:reduce) { * { animation:none!important } }
 
+.board { border:1px solid var(--line); border-radius:4px; padding:1rem; margin-bottom:1.2rem; background:var(--paper) }
+.board h3 { color:var(--accent) }
+.board h4 { margin-block:.9rem .4rem; font-size:.95rem; color:var(--soft) }
+.slots { display:flex; flex-wrap:wrap; gap:.35rem 1rem; align-items:baseline; font-weight:650 }
+.slots .ttl { font-weight:400; font-size:.85em; color:var(--soft) }
+button.mini { padding:.3rem .7rem; font-size:.85em }
+.filter-bar { background:var(--tint) }
+
 
 :root { --paper:oklch(25% .032 64); --sheet:oklch(30% .026 64); --ink:oklch(94% .025 72);
         --line:oklch(50% .044 57); --soft:oklch(80% .04 75); --tint:oklch(37% .031 65);
